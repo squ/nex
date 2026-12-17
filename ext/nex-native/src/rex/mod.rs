@@ -1,5 +1,6 @@
 //! Client for an original Rex server. The workspace sees the same messages
 //! as it does for a local Nex connection.
+mod cli;
 mod model;
 mod requests;
 mod terminal;
@@ -21,7 +22,28 @@ use serde_json::{Value, json};
 use url::Url;
 
 use model::{Ids, text};
-use wire::{Control, Result, TERMINAL};
+use wire::{Result, TERMINAL};
+
+enum Control {
+    Direct(Url, Box<wire::Control>),
+    Cli(cli::Cli),
+}
+
+impl Control {
+    fn call(&mut self, method: &str, payload: Value) -> Result<Value> {
+        match self {
+            Self::Direct(_, wire) => wire.call(method, payload),
+            Self::Cli(cli) => cli.call(method, payload),
+        }
+    }
+
+    fn send(&mut self, method: &str, payload: Value) -> Result<()> {
+        match self {
+            Self::Direct(_, wire) => wire.send(method, payload).map(drop),
+            Self::Cli(cli) => cli.call(method, payload).map(drop),
+        }
+    }
+}
 
 pub(crate) struct Connection {
     tx: Sender<ClientMsg>,
@@ -31,8 +53,16 @@ pub(crate) struct Connection {
 
 impl Connection {
     pub fn connect(address: String, sink: impl Fn(ClientEvent) + Send + Sync + 'static) -> Result<Self> {
-        let base = wire::endpoint(&address)?;
-        let mut control = Control::connect(&base)?;
+        let (host_name, mut control) = if let Some(cli) = cli::Cli::parse(&address)? {
+            (cli.0.clone(), Control::Cli(cli))
+        } else {
+            let base = wire::endpoint(&address)?;
+            let wire = wire::Control::connect(&base)?;
+            (
+                base.host_str().unwrap_or_default().to_owned(),
+                Control::Direct(base, Box::new(wire)),
+            )
+        };
         let hello = control.call(
             "session.bootstrap",
             json!({ "event_scope": "all", "attach_session_ids": [] }),
@@ -45,9 +75,12 @@ impl Connection {
             .unwrap_or_else(|| "Rex".into());
         let info = ServerInfo {
             version,
-            protocol: control.revision,
+            protocol: match &control {
+                Control::Direct(_, wire) => wire.revision,
+                Control::Cli(_) => status["api_revision"].as_u64().unwrap_or_default() as u32,
+            },
             pid: 0,
-            host_name: base.host_str().unwrap_or_default().to_owned(),
+            host_name,
             os: String::new(),
             started_at: 0,
             address,
@@ -57,7 +90,6 @@ impl Connection {
         let order = model::sessions(&hello["attach_all"]["sessions"]);
         let refresh = order.iter().map(|(id, _)| id.clone()).collect();
         let mut worker = Worker {
-            base,
             control,
             sink: Arc::new(sink),
             info: info.clone(),
@@ -119,7 +151,6 @@ impl Drop for StreamJob {
 }
 
 struct Worker {
-    base: Url,
     control: Control,
     sink: Sink,
     info: ServerInfo,
@@ -151,20 +182,41 @@ impl Worker {
             &self.activity,
         );
         self.emit(ServerMsg::Model(self.model.clone()));
+        let mut next_sync = Instant::now() + Duration::from_secs(3);
         loop {
-            for _ in 0..32 {
-                match rx.try_recv() {
-                    Ok(msg) => self.handle(msg)?,
-                    Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => return Ok(()),
+            let mut batch = rx.try_iter().take(32).peekable();
+            while let Some(mut msg) = batch.next() {
+                // Combine queued keystrokes for the same pane into one CLI call.
+                if let (Control::Cli(_), ClientMsg::Input { pane, data }) = (&self.control, &mut msg) {
+                    while matches!(batch.peek(), Some(ClientMsg::Input { pane: id, .. }) if id == pane) {
+                        if let Some(ClientMsg::Input { data: more, .. }) = batch.next() {
+                            data.extend(more);
+                        }
+                    }
                 }
+                self.handle(msg)?;
             }
-            for _ in 0..64 {
-                if !self.control.poll()? {
-                    break;
+            match rx.try_recv() {
+                Ok(msg) => self.handle(msg)?,
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => return Ok(()),
+            }
+            if let Control::Direct(_, wire) = &mut self.control {
+                for _ in 0..64 {
+                    if !wire.poll()? {
+                        break;
+                    }
                 }
+                let events = std::mem::take(&mut wire.events);
+                self.events(events);
+            } else {
+                if Instant::now() >= next_sync || self.refresh_list || !self.refresh.is_empty() {
+                    self.sync_cli()?;
+                    self.publish();
+                    next_sync = Instant::now() + Duration::from_secs(3);
+                }
+                thread::sleep(wire::READ_INTERVAL);
             }
-            self.events();
             if self.refresh_list || !self.refresh.is_empty() {
                 self.refresh_model()?;
                 self.publish();
@@ -221,9 +273,31 @@ impl Worker {
         self.emit(ServerMsg::Model(self.model.clone()));
     }
 
-    fn events(&mut self) {
+    // CLI calls are independent connections. Fetch all known views in a
+    // single round trip, then resolve sessions created since the last sync.
+    fn sync_cli(&mut self) -> Result<()> {
+        let ids = self.order.iter().map(|(id, _)| id).collect::<Vec<_>>();
+        let reply = self.control.call(
+            "session.bootstrap",
+            json!({"event_scope":"all", "attach_session_ids":ids}),
+        )?;
+        self.order = model::sessions(&reply["attach_all"]["sessions"]);
+        self.views.clear();
+        self.attached.clear();
+        for row in model::items(&reply["attached_sessions"]) {
+            if let Some(id) = text(&row["session"]["session_id"]) {
+                self.views.insert(id.clone(), row["view"].clone());
+                self.attached.insert(id);
+            }
+        }
+        self.refresh_list = false;
+        self.refresh.clear();
+        self.refresh_model()
+    }
+
+    fn events(&mut self, events: impl IntoIterator<Item = Value>) {
         let mut changed = false;
-        while let Some(event) = self.control.events.pop_front() {
+        for event in events {
             match event["type"].as_str() {
                 Some("session_created" | "session_destroyed" | "session_moved") => self.refresh_list = true,
                 Some("session_event") => {
@@ -300,6 +374,11 @@ impl Worker {
                     args["method"] = json!("write");
                     args["args"] = json!({ "data": String::from_utf8_lossy(&data) });
                     self.control.send("block.method", args)?;
+                    if matches!(self.control, Control::Cli(_))
+                        && let Some(stream) = self.streams.get(&pane).and_then(|job| job.thread.as_ref())
+                    {
+                        stream.thread().unpark();
+                    }
                 }
             }
             ClientMsg::Resize { pane, cols, rows } => {
@@ -316,8 +395,12 @@ impl Worker {
 
     fn attach_session(&mut self, session: &str) -> Result<()> {
         if !self.attached.contains(session) {
-            let reply = self.control.call("session.attach", json!({ "session_id": session }))?;
-            self.views.insert(session.to_owned(), reply["view"].clone());
+            let args = json!({ "session_id": session });
+            let view = match &mut self.control {
+                Control::Cli(cli) => cli.call("session.view", args)?,
+                Control::Direct(_, wire) => wire.call("session.attach", args)?["view"].clone(),
+            };
+            self.views.insert(session.to_owned(), view);
             self.attached.insert(session.to_owned());
         }
         Ok(())
@@ -348,11 +431,29 @@ impl Worker {
             .ok_or("No Rex session for this pane.")?
             .to_owned();
         self.attach_session(&session)?;
+        let base = match &self.control {
+            Control::Direct(base, _) => base.clone(),
+            Control::Cli(cli) => {
+                let cli = cli.clone();
+                let sink = self.sink.clone();
+                return thread::Builder::new()
+                    .name("rex-cli-terminal".into())
+                    .spawn(move || {
+                        if let Err(error) = cli.run(args, pane, &cancel, |msg| {
+                            if !cancel.load(Ordering::Relaxed) {
+                                sink(ClientEvent::Message(msg));
+                            }
+                        }) {
+                            log::warn!("Rex CLI terminal {pane}: {error}");
+                        }
+                    })
+                    .map_err(|e| e.to_string());
+            }
+        };
         args["data_ref_id"] = json!("terminal");
         args["subprotocol"] = json!(TERMINAL);
         let ticket = self.control.call("data.connect", args)?;
         let ticket = text(&ticket["ticket"]).ok_or("Rex did not send a terminal ticket.")?;
-        let base = self.base.clone();
         let sink = self.sink.clone();
         thread::Builder::new()
             .name("rex-terminal".into())

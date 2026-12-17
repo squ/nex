@@ -38,7 +38,7 @@ Nex then updates itself.
 
 - **Your programs keep running** when you close the window. Open Nex again and they are where you left them.
 - **Sessions, tabs and splits** to keep each project together.
-- **Open remote Rex sessions**: Add the server’s HTTP(S) address in Settings ▸ Remote Hosts, then select it in the session switcher.
+- **Open remote Rex sessions**: In Settings ▸ Remote Hosts, add an HTTP(S) address or a saved Rex CLI host such as `rex://studio`, then select it in the session switcher. On Windows, run Nex as the same user who paired the device, with `rex.exe` on PATH. If `rex -S studio ls` lists the sessions, use `rex://studio`. Nex saves only the label and uses the CLI for authentication and terminal updates. This mode polls terminal captures and can be slower than direct HTTP(S).
 - **Share sessions with Rex**: `nexd --rex-listen` serves the Rex control API and terminal stream, so the `rex` CLI and Rex app can use Nex sessions.
 - **Command Palette** for every action: type a few letters of its name.
 - **Agent activity**: see which coding agents are working, waiting for you or done.

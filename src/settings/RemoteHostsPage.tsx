@@ -74,7 +74,7 @@ function HostDialog(props: { editing: RemoteHost | null; onClose: () => void }) 
           <Text role="header" class="text-[17px] font-bold text-foreground">
             {props.editing ? "Configure Remote Host" : "Add Remote Host"}
           </Text>
-          <Text class="text-[13px] text-fg-secondary">Save a Rex server on this Mac and connect from the session switcher.</Text>
+          <Text class="text-[13px] text-fg-secondary">Save a Rex server on this device and connect from the session switcher.</Text>
         </View>
       </View>
       <View class="px-5 pt-4 pb-5 gap-2">
@@ -91,7 +91,7 @@ function HostDialog(props: { editing: RemoteHost | null; onClose: () => void }) 
                 label="URL"
                 width={270}
                 selectTextOnFocus
-                placeholder="https://machine.tailnet.ts.net"
+                placeholder="rex://studio or https://host"
                 value={draft().url}
                 onChange={(v) => set({ url: v })}
                 onSubmit={submit}
@@ -132,7 +132,7 @@ function HostDialog(props: { editing: RemoteHost | null; onClose: () => void }) 
           </Text>
         ) : null}
         <Text class="px-2.5 text-[11px] text-fg-muted">
-          Nex does not provide transport authentication. Use a trusted tunnel such as Tailscale or an SSH-forwarded socket.
+          For an already paired host, use rex:// followed by its label from rex hosts. Rex must be on PATH. Use a trusted tunnel for plain HTTP.
         </Text>
       </View>
       <View class="h-[62px] flex-row items-center gap-2.5 px-4 border-t border-separator">
@@ -222,13 +222,13 @@ export function RemoteHostsPage() {
                 <Text role="header" class="text-[15px] font-bold text-foreground">
                   No Remote Hosts
                 </Text>
-                <Text class="text-center text-[15px] text-foreground">Add a server's HTTP or HTTPS address to use its sessions in every window.</Text>
+                <Text class="text-center text-[15px] text-foreground">Add a saved Rex host or an HTTP or HTTPS server address.</Text>
               </View>
             </Card>
           </View>
         </Section>
       ) : (
-        <Section title="Servers" footnote="Changes save on this Mac.">
+        <Section title="Servers" footnote="Changes save on this device.">
           <Card>
             {hosts().map((h, i) => (
               <Row

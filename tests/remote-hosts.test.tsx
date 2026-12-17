@@ -35,6 +35,11 @@ async function replaceText(app: Awaited<ReturnType<typeof openHosts>>, id: strin
 test("host validation accepts HTTP addresses and rejects duplicates", () => {
   expect(validRemoteHostUrl("https://studio.tailnet.ts.net")).toBe(true);
   expect(validRemoteHostUrl("http://127.0.0.1:7297")).toBe(true);
+  expect(validRemoteHostUrl("rex://工作 Mac")).toBe(true);
+  expect(validRemoteHostUrl("rex://Studio-1")).toBe(true);
+  expect(validRemoteHostUrl("rex://pair?t=secret")).toBe(false);
+  expect(validRemoteHostUrl("rex://pair")).toBe(false);
+  expect(validRemoteHostUrl("rex://-S")).toBe(false);
   expect(validRemoteHostUrl("ftp://studio")).toBe(false);
   expect(validRemoteHostUrl("https://bad host")).toBe(false);
   expect(validRemoteHostUrl("")).toBe(false);
@@ -54,7 +59,7 @@ test("a server is added after validation and persisted", async () => {
   // Empty fields, a missing name and a non-HTTP address are rejected without saving.
   await app.press("id:remote-host-save");
   await app.waitFor("id:remote-host-error");
-  await app.waitFor("text:Enter an http:// or https:// address.");
+  await app.waitFor("text:Enter an HTTP(S) address or rex://host-label.");
   expect(savedHosts(app)).toEqual([]);
 
   await app.type("id:remote-host-url", "https://studio.tailnet.ts.net");
@@ -65,7 +70,7 @@ test("a server is added after validation and persisted", async () => {
   await app.type("id:remote-host-name", "Studio");
   await replaceText(app, "id:remote-host-url", "ftp://studio");
   await app.press("id:remote-host-save");
-  await app.waitFor("text:Enter an http:// or https:// address.");
+  await app.waitFor("text:Enter an HTTP(S) address or rex://host-label.");
   expect(savedHosts(app)).toEqual([]);
 
   await replaceText(app, "id:remote-host-url", "https://studio.tailnet.ts.net");

@@ -29,9 +29,13 @@ export type RemoteHostProblem = "url" | "name" | "duplicate";
 
 const normalize = (value: string) => value.trim();
 
-/** Whether `value` is an HTTP or HTTPS address with a host name and no spaces. */
+/** Accept direct WebSockets over HTTP(S) or a saved Rex CLI label. */
 export function validRemoteHostUrl(value: string): boolean {
   const text = value.trim();
+  if (text.startsWith("rex://")) {
+    const label = text.slice(6);
+    return label.toLowerCase() !== "pair" && /^[\p{L}\p{N}_][\p{L}\p{N} ._'’-]{0,63}$/u.test(label);
+  }
   if (!text || /\s/.test(text)) return false;
   try {
     const url = new URL(text);
@@ -56,7 +60,7 @@ export function remoteHostProblem(draft: RemoteHostDraft, hosts: readonly Remote
 export function remoteHostProblemText(problem: RemoteHostProblem): string {
   switch (problem) {
     case "url":
-      return "Enter an http:// or https:// address.";
+      return "Enter an HTTP(S) address or rex://host-label.";
     case "name":
       return "Enter a name.";
     case "duplicate":

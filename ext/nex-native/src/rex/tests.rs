@@ -89,6 +89,10 @@ fn rex_remote_workspace() {
                 resized = true;
                 emu.resize(91, 31);
             }
+            ServerMsg::Snapshot { pane: id, cols, rows, data } if id == pane => {
+                resized = (cols, rows) == (91, 31);
+                emu = Emulator::from_snapshot(&data, 200).unwrap();
+            }
             ServerMsg::Output { pane: id, data } if id == pane => emu.feed(&data),
             _ => {}
         }
