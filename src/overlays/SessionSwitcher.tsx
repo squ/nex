@@ -5,7 +5,8 @@
 
 import { cleanup, computed, keymap, platform, signal, View } from "nsh";
 import * as A from "../nex/actions";
-import { currentSessionId, sessions } from "../nex/client";
+import { currentSessionId, remoteHost, selectHost, sessions } from "../nex/client";
+import { settings } from "../state/settings";
 import { bindingsOf, commandsById } from "../state/commands";
 import { fuzzyFilter } from "../state/fuzzy";
 import { closeOverlay } from "../state/ui";
@@ -24,7 +25,7 @@ export function SessionSwitcher() {
   const selected = signal(Math.max(0, sessions().findIndex((s) => s.id === currentSessionId())));
   const mac = platform.os === "macos";
 
-  type Item = { key: string; label: string; matches?: number[]; check?: boolean; shortcut?: string | null; icon?: "stackPlus"; run: () => void; sep?: "before" | "inset" };
+  type Item = { key: string; label: string; matches?: number[]; check?: boolean; shortcut?: string | null; icon?: "stackPlus" | "globe" | "monitor"; run: () => void; sep?: "before" | "inset" };
 
   const items = computed<Item[]>(() => {
     const q = query().trim();
@@ -38,6 +39,32 @@ export function SessionSwitcher() {
       run: () => {
         currentSessionId.set(item.id);
         closeOverlay();
+      },
+    }));
+    const hosts = fuzzyFilter(q, settings().remoteHosts, (host) => host.name);
+    const onHost = remoteHost();
+    if (onHost && (!q || fuzzyFilter(q, ["Local Nex"], (name) => name).length > 0)) {
+      out.push({
+        key: "local",
+        label: "Local Nex",
+        icon: "monitor",
+        sep: "before",
+        run: () => {
+          closeOverlay();
+          void selectHost(null);
+        },
+      });
+    }
+    hosts.forEach(({ item, match }, i) => out.push({
+      key: `host-${item.id}`,
+      label: item.name,
+      matches: match.indices,
+      check: item.id === onHost?.id,
+      icon: "globe",
+      sep: i === 0 && out.at(-1)?.key !== "local" ? "before" : undefined,
+      run: () => {
+        closeOverlay();
+        void selectHost(item);
       },
     }));
     const exact = sessions().some((s) => s.name.toLowerCase() === q.toLowerCase());

@@ -180,7 +180,7 @@ function Workspace() {
       }
       if (all.length === 0) {
         // Demo mode lays out sessions of its own.
-        if (demoMode) return;
+        if (demoMode || st.origin === "remote") return;
         // One at a time: the request answers before the model shows the new
         // session, so `creating` holds until a session is there (or the
         // request failed), or a second one would start.

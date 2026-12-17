@@ -2,7 +2,7 @@
 //! own, messages delivered to the caller's sink as they arrive.
 
 use std::io::{self, BufReader, BufWriter};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,6 +65,8 @@ impl Connection {
                     break;
                 }
             }
+            // Dropping the sender also wakes the reader on its cloned stream.
+            let _ = writer.get_ref().shutdown(Shutdown::Both);
         })?;
         thread::Builder::new().name("nex-client-in".into()).spawn(move || {
             loop {

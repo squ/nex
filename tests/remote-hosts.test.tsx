@@ -132,3 +132,14 @@ test("a server is configured, cancelled, and revoked", async () => {
   await app.waitFor("text:Revoked Build");
   await app.waitUntil(() => savedHosts(app).length === 0, { timeout: 5000 });
 });
+
+test("switching away from an unreachable Rex host restores the local workspace", async () => {
+  const app = await openHosts([{ ...HOST, url: "http://127.0.0.1:1" }]);
+  await app.press("id:remote-host-connect-0");
+  await app.waitFor("id:remote-host-disconnect-0");
+  await app.waitFor("id:workspace-connection-message");
+  await app.press("id:remote-host-disconnect-0");
+  await app.waitFor("id:remote-host-connect-0");
+  await app.waitFor("id:workspace-connection-message", { state: "gone" });
+  expect(savedHosts(app)[0].id).toBe(HOST.id);
+});

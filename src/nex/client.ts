@@ -5,6 +5,8 @@
 import { computed, signal } from "nsh";
 import { Nex } from "nex-native";
 import { share } from "./share";
+import type { RemoteHost } from "../state/remoteHosts";
+import { settings } from "../state/settings";
 import { emptyModel, layoutPanes, type Model, type PaneEvent, type PaneInfo, type SessionInfo, type Status, type TabInfo } from "./types";
 
 const modelSource = signal<(() => unknown) | null>(null);
@@ -29,6 +31,15 @@ const idleStatus: Status = {
 
 /** The connection's state. */
 export const status = computed<Status>(() => (statusSource()?.() as Status | null) ?? idleStatus);
+
+const remoteHostId = signal<string | null>(null);
+export const remoteHost = computed(() => settings().remoteHosts.find((host) => host.id === remoteHostId()) ?? null);
+
+export function selectHost(host: RemoteHost | null) {
+  if (remoteHostId() !== (host?.id ?? null)) currentSessionId.set(null);
+  remoteHostId.set(host?.id ?? null);
+  return Nex.selectServer(host?.url ?? undefined);
+}
 
 /** The session this window shows (client-side: other clients show their own). */
 export const currentSessionId = signal<number | null>(null);

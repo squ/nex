@@ -17,6 +17,7 @@ mod launch;
 mod omarchy;
 mod paint;
 mod rows;
+mod rex;
 mod plugins;
 mod stats;
 mod store;
@@ -62,6 +63,11 @@ impl Nex {
     pub async fn connect() {
         let s = store::store();
         s.connect().await;
+    }
+
+    /// Switches between a Rex HTTP(S) address and the local Nex server.
+    pub async fn select_server(address: Option<String>) {
+        store::store().select_server(address).await;
     }
 
     /// The server's model: sessions, their tabs and layouts, and panes

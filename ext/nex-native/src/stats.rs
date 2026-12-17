@@ -13,7 +13,6 @@ use std::sync::{LazyLock, Mutex};
 
 use nsh_core::JsonValue;
 use nsh_core::prelude::*;
-use nex_core::client::Connection;
 use nex_core::proto::{ClientMsg, Reply, Request, ServerMsg};
 use serde::ser::{self, Serialize, Serializer};
 use serde_json::json;
@@ -349,14 +348,14 @@ pub fn outgoing(msg: &ClientMsg) {
     with(|r| r.record(Dir::Out, kind, detail, m.pane, m.bytes));
 }
 
-/// Sends `request` on `c` and records it, to be matched with its reply;
+/// Sends `request` and records it, to be matched with its reply;
 /// returns its id (the store's `request`).
-pub fn request(c: &Connection, request: Request) -> u64 {
+pub fn request(send: impl FnOnce(Request) -> u64, request: Request) -> u64 {
     if !with(|r| r.recording) {
-        return c.request(request);
+        return send(request);
     }
     let copy = request.clone();
-    let id = c.request(request);
+    let id = send(request);
     let msg = ClientMsg::Request { id, request: copy };
     let m = measure(&msg);
     let method = m.variants[1].unwrap_or("?");

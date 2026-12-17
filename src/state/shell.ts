@@ -90,7 +90,7 @@ export function shellCommand(id: string): string[] | null {
 export function startShellSync() {
   effect(() => {
     const s = status();
-    if (s.state !== "connected") return;
+    if (s.state !== "connected" || s.origin === "remote") return;
     void s.generation;
     void A.setShell(shellCommand(settings().shell));
   });

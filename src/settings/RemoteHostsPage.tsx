@@ -5,6 +5,7 @@
 import { signal, Text, untracked, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { showToast } from "../state/toasts";
+import { remoteHost, selectHost, status } from "../nex/client";
 import {
   REMOTE_HOST_ICONS,
   remoteHostProblem,
@@ -47,7 +48,10 @@ function HostDialog(props: { editing: RemoteHost | null; onClose: () => void }) 
       error.set(remoteHostProblemText(problem));
       return;
     }
-    saveRemoteHost(draft(), hosts, props.editing?.id);
+    const active = untracked(remoteHost);
+    const next = saveRemoteHost(draft(), hosts, props.editing?.id);
+    const updated = next.find((host) => host.id === props.editing?.id);
+    if (active && updated?.id === active.id && updated.url !== active.url) void selectHost(updated);
     props.onClose();
   };
   return (
@@ -70,7 +74,7 @@ function HostDialog(props: { editing: RemoteHost | null; onClose: () => void }) 
           <Text role="header" class="text-[17px] font-bold text-foreground">
             {props.editing ? "Configure Remote Host" : "Add Remote Host"}
           </Text>
-          <Text class="text-[13px] text-fg-secondary">Nex connects to the address and saves it on this Mac.</Text>
+          <Text class="text-[13px] text-fg-secondary">Save a Rex server on this Mac and connect from the session switcher.</Text>
         </View>
       </View>
       <View class="px-5 pt-4 pb-5 gap-2">
@@ -146,6 +150,7 @@ function RevokeDialog(props: { host: RemoteHost; onClose: () => void }) {
     const host = props.host;
     showToast({ kind: "success", title: `Revoked ${host.name}` }, 2500);
     props.onClose();
+    if (untracked(remoteHost)?.id === host.id) void selectHost(null);
     revokeRemoteHost(host.id, untracked(() => settings().remoteHosts));
   };
   return (
@@ -231,9 +236,14 @@ export function RemoteHostsPage() {
                 first={i === 0}
                 icon={<Icon name={HOST_GLYPH[h.icon] ?? "globe"} size={16} tone="fg-secondary" />}
                 label={h.name}
-                description={h.url}
+                description={remoteHost()?.id === h.id ? status().message ?? h.url : h.url}
                 control={
                   <View class="flex-row items-center gap-2">
+                    {remoteHost()?.id === h.id ? (
+                      <Button testID={`remote-host-disconnect-${i}`} label="Use Local Nex" onPress={() => void selectHost(null)} />
+                    ) : (
+                      <Button testID={`remote-host-connect-${i}`} label="Connect" onPress={() => void selectHost(h)} />
+                    )}
                     <Button testID={`remote-host-configure-${i}`} label="Configure" onPress={() => openEdit(h.id)} />
                     <Button testID={`remote-host-revoke-${i}`} label="Revoke" variant="destructive" onPress={() => revokeId.set(h.id)} />
                   </View>

@@ -67,7 +67,7 @@ export interface ServerInfo {
 export interface Status {
   state: "idle" | "connecting" | "connected" | "disconnected";
   message: string | null;
-  origin: "running" | "spawned" | "embedded" | null;
+  origin: "running" | "spawned" | "embedded" | "remote" | null;
   address: string | null;
   clientId: number | null;
   server: ServerInfo | null;

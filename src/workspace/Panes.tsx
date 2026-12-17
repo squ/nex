@@ -7,7 +7,7 @@ import { cleanup, Clipboard, computed, effect, LayoutAnimation, openUrl, signal,
 import { Menu } from "nsh/desktop";
 import { NexTerminal, type NexTerminalRef } from "nex-native";
 import * as A from "../nex/actions";
-import { currentSession, currentTab, focusedPaneId, paneInfo } from "../nex/client";
+import { currentSession, currentTab, focusedPaneId, paneInfo, remoteHost, status } from "../nex/client";
 import { layoutPanes, type TabInfo } from "../nex/types";
 import { terminalTheme, appearance } from "../state/appearance";
 import { mix, shaded } from "../state/themes";
@@ -570,8 +570,12 @@ export function EmptyState() {
           <AppMark size={56} />
         </View>
         <View class="items-center gap-1">
-          <Text class="text-[15px] font-bold text-foreground">Nex</Text>
-          <Text class="text-[13px] text-fg-muted">Starting a shell…</Text>
+          <Text class="text-[15px] font-bold text-foreground">{remoteHost()?.name ?? "Nex"}</Text>
+          <Text class="text-[13px] text-fg-muted" testID="workspace-connection-message">
+            {remoteHost()
+              ? status().state === "connected" ? "No sessions yet" : status().message ?? "Connecting…"
+              : "Starting a shell…"}
+          </Text>
         </View>
         <View class="flex-row gap-1.5 mt-1">
           {[0, 1, 2].map((i) => (

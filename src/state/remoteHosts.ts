@@ -35,7 +35,7 @@ export function validRemoteHostUrl(value: string): boolean {
   if (!text || /\s/.test(text)) return false;
   try {
     const url = new URL(text);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0;
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0 && !url.username && !url.password;
   } catch {
     return false;
   }

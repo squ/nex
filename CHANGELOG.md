@@ -4,7 +4,7 @@
 
 - Selected rows in popovers and menus use white text on saturated accents (and Switch/Slider knobs stay white), and the terminal scrollbar can now be hovered, clicked, and dragged to scrub scrollback history.
 - Scrolling a terminal, dragging the edge between panes and moving through the Command Palette are smoother. A scrolled terminal moves the rows it has already drawn and draws only the new ones; panes tell their programs a new size once the drag rests; and an update from the server touches only the views of what changed.
-- Settings ▸ Remote Hosts configures servers with an address, name and icon, and revokes them after a confirmation. The list is kept in settings.
+- Connect to a Rex server over HTTP or HTTPS from Settings ▸ Remote Hosts or the session switcher. Nex opens the server’s sessions and streams its terminals. Use Local Nex in the switcher to return to your local sessions.
 - Opening Settings (⌘, / Ctrl+, menu item, or sidebar button) or Diagnostics while already open brings the existing window to the front and focuses it, keeping the current Settings page.
 - Settings ▸ Developer and copied version info now show the packaged app's version (`shellInfo().version`) rather than the crate's `Cargo.toml` version; release builds pass `NEX_VERSION` to Rust crates as well.
 - Settings ▸ Terminal's font picker now enumerates all system-installed monospaced fonts (CoreText on macOS, GDI on Windows, `fc-list` on Linux) with a Monospaced / All Fonts filter.
